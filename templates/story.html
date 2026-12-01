@@ -255,12 +255,6 @@
                         <span class="story-metadata-item-value">{{range $index, $contributor := $story.PublicContributors}}{{if ne $index 0}}, {{end}}{{$contributor.Name}}{{end}}</span>
                     </div>
                     {{end}}
-                    {{if $story.CreatedTime}}
-                    <div class="story-metadata-item">
-                        <span class="story-metadata-item-label">Created</span>
-                        <span class="story-metadata-item-value">{{$story.CreatedTime}}</span>
-                    </div>
-                    {{end}}
                     {{if $story.EndDateTime}}
                     <div class="story-metadata-item">
                         <span class="story-metadata-item-label">Added to Archive</span>
