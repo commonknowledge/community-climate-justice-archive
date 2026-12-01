@@ -166,12 +166,17 @@
 .site-search__item {
   display: flex;
   flex-direction: column;
+  gap: 0.5rem;
+}
+
+.site-search__row {
+  display: flex;
+  flex-direction: column;
   align-items: flex-start;
   gap: 0.25rem;
 
   @media (min-width: 769px) {
     flex-direction: row;
-    align-items: center;
     justify-content: space-between;
     gap: 1rem;
   }
@@ -198,6 +203,24 @@
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+.site-search__description {
+  display: -webkit-box;
+  max-width: 70ch;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-family: "Times New Roman", serif;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--black);
+
+  @media (min-width: 769px) {
+    font-size: 18px;
   }
 }
 
