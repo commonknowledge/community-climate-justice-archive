@@ -6,7 +6,8 @@
  * - a search input (matches story title and description)
  * - filter dropdowns (Projects, Themes, Types, What was/is/if, Weather, Gifted)
  * - 6 random suggested stories (or the matching results once the user
- *   types or picks a filter)
+ *   types or picks a filter), each with a short description excerpt.
+ *   Search terms are highlighted in titles and descriptions.
  */
 (function () {
     const FILTERS = [
@@ -20,6 +21,7 @@
     const SUGGESTION_COUNT = 6;
     const MAX_RESULTS = 30;
     const MIN_QUERY_LENGTH = 2;
+    const EXCERPT_LEAD = 60; // characters of context shown before a description match
 
     const openButtons = document.querySelectorAll('[data-el="search-open"]');
     if (openButtons.length === 0) return;
@@ -246,6 +248,43 @@
         });
     }
 
+    // Turns the raw description (which can contain markdown, HTML and URLs,
+    // and often starts with the title) into plain text. Cached on the story.
+    function cleanDescription(story) {
+        if (story._description !== undefined) return story._description;
+        let text = (story.experience || '')
+            .replace(/<br\s*\/?>/gi, ' ')
+            .replace(/<[^>]+>/g, '')
+            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // markdown links/images
+            .replace(/https?:\/\/\S+/g, '')
+            .replace(/[*_#`>\[\]]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const title = (story.finding || '').replace(/[*_#`>\[\]]/g, '').trim();
+        if (title && text.toLowerCase().startsWith(title.toLowerCase())) {
+            text = text.slice(title.length).replace(/^[\s.:,;–-]+/, '');
+        }
+        story._description = text;
+        return text;
+    }
+
+    // Returns a plain-text excerpt of the description. When searching, the
+    // excerpt starts shortly before the first match so the highlighted term
+    // is visible within the clamped lines.
+    function excerpt(text, terms) {
+        const clean = (text || '').replace(/\s+/g, ' ').trim();
+        if (!clean || terms.length === 0) return clean;
+        const lower = clean.toLowerCase();
+        const idx = Math.min(...terms.map(t => {
+            const i = lower.indexOf(t);
+            return i === -1 ? Infinity : i;
+        }));
+        if (!isFinite(idx) || idx <= EXCERPT_LEAD) return clean;
+        let start = clean.lastIndexOf(' ', idx - EXCERPT_LEAD);
+        start = start === -1 ? idx - EXCERPT_LEAD : start + 1;
+        return '…' + clean.slice(start);
+    }
+
     function render() {
         if (!data) return;
         const query = input.value.trim().toLowerCase();
@@ -287,7 +326,15 @@
                 tag.style.color = contrast(color);
                 tags.appendChild(tag);
             });
-            li.append(link, tags);
+            const row = el('div', 'site-search__row');
+            row.append(link, tags);
+            li.appendChild(row);
+            const description = excerpt(cleanDescription(story), terms);
+            if (description) {
+                const p = el('p', 'site-search__description');
+                appendHighlighted(p, description, terms);
+                li.appendChild(p);
+            }
             list.appendChild(li);
         });
     }
