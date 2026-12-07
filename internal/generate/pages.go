@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"community-climate-justice-archive/data"
+	"community-climate-justice-archive/internal/config"
 	"community-climate-justice-archive/internal/store"
 )
 
@@ -226,5 +227,55 @@ func WriteAboutPage() error {
 	}
 
 	log.Println("About page generated successfully")
+	return nil
+}
+
+// WriteMapPage generates the map page and writes it to out/map.html.
+//
+// The Mapbox library is loaded from Mapbox's CDN by the visitor's browser, not
+// downloaded during the build, so this never needs the internet. If the token
+// is missing or the library can't load, the page shows a fallback message.
+func WriteMapPage() error {
+	log.Println("Starting map page generation")
+	allStories := getAllStories()
+
+	// Convert stories to JSON for the random-story button.
+	storiesJSON, err := convertStoriesToJSON(allStories)
+	if err != nil {
+		return err
+	}
+
+	mapboxToken := ""
+	if config.AppConfig != nil {
+		mapboxToken = config.AppConfig.MapboxToken
+	}
+	if mapboxToken == "" {
+		log.Println("Warning: MAPBOX_TOKEN is not set, the map page will show a fallback message")
+	}
+
+	page := data.Page{
+		Title:          "Map – Dudley Time Portal",
+		Description:    "Explore stories from the Dudley Time Portal on a map of Dudley Borough.",
+		RandomStoryURL: randomStoryURL(allStories),
+		StoriesJSON:    storiesJSON,
+		MapboxToken:    mapboxToken,
+	}
+
+	tmpl, err := loadTemplatesCached()
+	if err != nil {
+		return fmt.Errorf("failed to load templates: %w", err)
+	}
+
+	file, err := os.Create("out/map.html")
+	if err != nil {
+		return fmt.Errorf("failed to create map.html: %w", err)
+	}
+	defer file.Close()
+
+	if err := tmpl.ExecuteTemplate(file, "map.html", page); err != nil {
+		return fmt.Errorf("failed to execute map template: %w", err)
+	}
+
+	log.Println("Map page generated successfully")
 	return nil
 }

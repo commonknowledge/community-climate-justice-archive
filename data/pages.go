@@ -40,6 +40,7 @@ type Page struct {
 	ConnectedStories []Story
 	RandomStoryURL   string
 	StoriesJSON      string
+	MapboxToken      string // Public Mapbox token for the map page (may be empty)
 }
 
 type HomepageCollage struct {

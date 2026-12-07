@@ -24,6 +24,13 @@ type Config struct {
 	NocoDBAPIKey            string // The API key for authentication
 	NocoDBTableID           string // Which table to read stories from
 	HomepageCollagesTableID string // Which table to read homepage collage schedules from
+
+	// Mapbox public access token, used by the map pages. Set MAPBOX_TOKEN in
+	// .env or the environment (on Render, in the service's environment
+	// settings). It is kept out of the repository so it can be changed without
+	// a code change. It is optional: if it is empty, the map pages still build
+	// and show a fallback message instead of a map.
+	MapboxToken string
 }
 
 // AppConfig is the global config that everyone uses.
@@ -46,6 +53,7 @@ func LoadConfig() {
 		NocoDBAPIKey:            getEnvWithDefault("NOCODB_API_KEY", ""),
 		NocoDBTableID:           getEnvWithDefault("NOCODB_TABLE_ID", ""),
 		HomepageCollagesTableID: getEnvWithDefault("NOCODB_HOMEPAGE_COLLAGES_TABLE_ID", "mirk4oyuzgqttix"),
+		MapboxToken:             getEnvWithDefault("MAPBOX_TOKEN", ""),
 	}
 
 	log.Println("Configuration loaded for NocoDB")
