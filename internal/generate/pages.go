@@ -230,11 +230,24 @@ func WriteAboutPage() error {
 	return nil
 }
 
-// WriteMapPage generates the map page and writes it to out/map.html.
-//
+// mapboxToken returns the configured Mapbox token, warning when it's missing.
 // The Mapbox library is loaded from Mapbox's CDN by the visitor's browser, not
-// downloaded during the build, so this never needs the internet. If the token
-// is missing or the library can't load, the page shows a fallback message.
+// downloaded during the build, so the map pages never need the internet to
+// build. If the token is missing or the library can't load, they show a
+// fallback message.
+func mapboxToken(pageName string) string {
+	token := ""
+	if config.AppConfig != nil {
+		token = config.AppConfig.MapboxToken
+	}
+	if token == "" {
+		log.Printf("Warning: MAPBOX_TOKEN is not set, the %s will show a fallback message", pageName)
+	}
+	return token
+}
+
+// WriteMapPage generates the stories map, showing every story that has
+// coordinates in its Location, and writes it to out/map.html.
 func WriteMapPage() error {
 	log.Println("Starting map page generation")
 	allStories := getAllStories()
@@ -245,37 +258,65 @@ func WriteMapPage() error {
 		return err
 	}
 
-	mapboxToken := ""
-	if config.AppConfig != nil {
-		mapboxToken = config.AppConfig.MapboxToken
+	mapStoriesJSON, mapStoriesCount, err := buildMapStoriesJSON(allStories)
+	if err != nil {
+		return err
 	}
-	if mapboxToken == "" {
-		log.Println("Warning: MAPBOX_TOKEN is not set, the map page will show a fallback message")
+	log.Printf("Map page: %d of %d stories have coordinates", mapStoriesCount, len(allStories))
+
+	page := data.Page{
+		Title:           "Map – Dudley Time Portal",
+		Description:     "Explore stories from the Dudley Time Portal on a map of Dudley Borough.",
+		RandomStoryURL:  randomStoryURL(allStories),
+		StoriesJSON:     storiesJSON,
+		MapboxToken:     mapboxToken("map page"),
+		MapStoriesJSON:  mapStoriesJSON,
+		MapStoriesCount: mapStoriesCount,
+	}
+
+	return writeSimplePage("out/map.html", "map.html", page)
+}
+
+// WriteMapCoordinatesPage generates the page where visitors mark a point or
+// area and copy its coordinates, and writes it to out/map-coordinates.html.
+func WriteMapCoordinatesPage() error {
+	log.Println("Starting map coordinates page generation")
+	allStories := getAllStories()
+
+	// Convert stories to JSON for the random-story button.
+	storiesJSON, err := convertStoriesToJSON(allStories)
+	if err != nil {
+		return err
 	}
 
 	page := data.Page{
-		Title:          "Map – Dudley Time Portal",
-		Description:    "Explore stories from the Dudley Time Portal on a map of Dudley Borough.",
+		Title:          "Add a place to the map – Dudley Time Portal",
+		Description:    "Mark a point or an area on a map of Dudley Borough and copy its coordinates to add a story to the Dudley Time Portal map.",
 		RandomStoryURL: randomStoryURL(allStories),
 		StoriesJSON:    storiesJSON,
-		MapboxToken:    mapboxToken,
+		MapboxToken:    mapboxToken("map coordinates page"),
 	}
 
+	return writeSimplePage("out/map-coordinates.html", "map-coordinates.html", page)
+}
+
+// writeSimplePage renders one template to one output file.
+func writeSimplePage(outputPath, templateName string, page data.Page) error {
 	tmpl, err := loadTemplatesCached()
 	if err != nil {
 		return fmt.Errorf("failed to load templates: %w", err)
 	}
 
-	file, err := os.Create("out/map.html")
+	file, err := os.Create(outputPath)
 	if err != nil {
-		return fmt.Errorf("failed to create map.html: %w", err)
+		return fmt.Errorf("failed to create %s: %w", outputPath, err)
 	}
 	defer file.Close()
 
-	if err := tmpl.ExecuteTemplate(file, "map.html", page); err != nil {
-		return fmt.Errorf("failed to execute map template: %w", err)
+	if err := tmpl.ExecuteTemplate(file, templateName, page); err != nil {
+		return fmt.Errorf("failed to execute %s template: %w", templateName, err)
 	}
 
-	log.Println("Map page generated successfully")
+	log.Printf("Wrote %s", outputPath)
 	return nil
 }
