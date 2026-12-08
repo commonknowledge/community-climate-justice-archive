@@ -118,11 +118,11 @@ func samePoint(a, b []float64) bool {
 	return a[0] == b[0] && a[1] == b[1]
 }
 
-// The popup shows at most three lines of a story's description, so only its
-// start goes into the map data. This is generous for three lines; the browser
-// cuts the text at exactly three lines (see .map-page__story-text in
+// The popup shows at most five lines of a story's description, so only its
+// start goes into the map data. This is generous for five lines; the browser
+// cuts the text at exactly five lines (see .map-page__story-text in
 // css/_map-page.css).
-const mapDescriptionMaxRunes = 250
+const mapDescriptionMaxRunes = 400
 
 var (
 	descriptionHTMLTagRe   = regexp.MustCompile(`<[^>]+>`)

@@ -116,6 +116,18 @@
   border: 1px solid var(--border-gray);
 }
 
+/* Inner shadow around the edge of the map. It's drawn on an overlay because
+   the map canvas would cover a shadow on .map-page__map itself. The overlay
+   lets clicks through and sits under the map's buttons (z-index 2). */
+.map-page__map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: 0 0 5px 0 var(--shadow-darker) inset;
+  pointer-events: none;
+}
+
 /* .map-page__fallback
    Shown instead of the map when Mapbox can't load (e.g. offline) */
 .map-page__fallback {
@@ -329,7 +341,7 @@
 }
 
 /* .map-page__story-text
-   The story text, cut off after three lines; 14px on mobile */
+   The story text, cut off after five lines; 14px on mobile */
 .map-page__story-text {
   margin: 0;
   font-family: Arial, sans-serif;
@@ -337,8 +349,8 @@
   line-height: 1.4;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
   overflow: hidden;
 
   @media (min-width: 800px) {
