@@ -72,3 +72,39 @@ func TestBuildMapStoriesJSONSkipsStoriesWithoutCoordinates(t *testing.T) {
 		t.Fatalf("unexpected stories in JSON: %s", got)
 	}
 }
+
+func TestMapDescription(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		description string
+		title       string
+		want        string
+	}{
+		{"plain text", "Frogspawn in the pond.", "Frogs", "Frogspawn in the pond."},
+		{"empty", "", "Frogs", ""},
+		{"same as title", "Frogs", "Frogs", ""},
+		{"starts with title", "Frogs in spring: frogspawn in the pond.", "Frogs in spring", "frogspawn in the pond."},
+		{"markdown", "## Spring\n\n**Frogspawn** in the _pond_.\n\n- one\n- two", "Frogs",
+			"Spring Frogspawn in the pond. - one - two"},
+		{"links and urls", "See [the canal](https://example.com) and https://example.org now", "Canal",
+			"See the canal and now"},
+		{"html", "First line<br>second <b>line</b>", "Lines", "First line second line"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := mapDescription(tc.description, tc.title); got != tc.want {
+				t.Errorf("mapDescription(%q, %q) = %q, want %q", tc.description, tc.title, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMapDescriptionCutsLongText(t *testing.T) {
+	long := strings.Repeat("ŵord ", 200)
+	got := mapDescription(long, "")
+	if !strings.HasSuffix(got, "ŵord…") {
+		t.Errorf("long description should end on a whole word with …, got %q", got[len(got)-20:])
+	}
+	if n := len([]rune(got)); n > mapDescriptionMaxRunes+1 {
+		t.Errorf("long description has %d characters, want at most %d", n, mapDescriptionMaxRunes+1)
+	}
+}

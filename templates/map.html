@@ -9,7 +9,7 @@
         see-through white fill
     Each story has its own colour from the tag palette.
     Clicking a dot or area opens a popup with a card for each story there
-    (picture, text and a link to its page). Stories at the same spot are listed together.
+    (picture, the start of its description and a link to its page). Stories at the same spot are listed together.
 
     The stories come from MapStoriesJSON, a GeoJSON FeatureCollection built
     while the site is generated (see internal/generate/map.go, which also
@@ -60,8 +60,8 @@
     <script>
         /*
          * Stories with coordinates, as GeoJSON. Each feature's properties
-         * hold the story's title, url, colour and picture (image, may be
-         * missing).
+         * hold the story's title, description (plain text, may be missing),
+         * url, colour and picture (image, may be missing).
          */
         const MAP_STORIES = {{.MapStoriesJSON}};
 
@@ -348,8 +348,9 @@
         }
 
         /*
-         * Popup content: one card per story, each with its picture, text
-         * (cut to a few lines) and a "View story" link. Several stories at
+         * Popup content: one card per story, each with its picture, the
+         * start of its description (cut to three lines in CSS, or the title
+         * if it has no description) and a "View story" link. Several stories at
          * the same spot are stacked and the popup scrolls.
          * Built from DOM nodes (not HTML strings) so story text is always
          * shown as plain text.
@@ -373,7 +374,8 @@
 
                 const text = document.createElement('p');
                 text.className = 'map-page__story-text';
-                text.textContent = story.title || 'Untitled story';
+                // The description, or the title if there's no description
+                text.textContent = story.description || story.title || 'Untitled story';
                 card.appendChild(text);
 
                 const link = document.createElement('a');

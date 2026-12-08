@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"community-climate-justice-archive/data"
 )
@@ -37,10 +39,11 @@ type mapGeometry struct {
 
 // mapStoryProperties is what the map shows for a story when it's clicked.
 type mapStoryProperties struct {
-	Title string `json:"title"`
-	URL   string `json:"url"`
-	Image string `json:"image,omitempty"` // medium-size picture for the popup card
-	Color string `json:"color"`           // dot or outline colour, from the tag palette
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"` // plain-text start of the story's description
+	URL         string `json:"url"`
+	Image       string `json:"image,omitempty"` // medium-size picture for the popup card
+	Color       string `json:"color"`           // dot or outline colour, from the tag palette
 }
 
 type mapFeature struct {
@@ -115,6 +118,54 @@ func samePoint(a, b []float64) bool {
 	return a[0] == b[0] && a[1] == b[1]
 }
 
+// The popup shows at most three lines of a story's description, so only its
+// start goes into the map data. This is generous for three lines; the browser
+// cuts the text at exactly three lines (see .map-page__story-text in
+// css/_map-page.css).
+const mapDescriptionMaxRunes = 250
+
+var (
+	descriptionHTMLTagRe   = regexp.MustCompile(`<[^>]+>`)
+	descriptionMdLinkRe    = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`) // markdown links and images
+	descriptionURLRe       = regexp.MustCompile(`https?://\S+`)
+	descriptionMdSymbolsRe = regexp.MustCompile("[*_#`>\\[\\]]")
+	descriptionLeadRe      = regexp.MustCompile(`^[\s.:,;–-]+`)
+)
+
+// mapDescription turns a story's description (Markdown, sometimes with HTML
+// and bare URLs) into plain text for the map popup. It's the same cleaning
+// the site search does (cleanDescription in static/js/site-search.js):
+// descriptions often start with the title, so that is left off. The result
+// is empty when there's no description beyond the title.
+func mapDescription(description, title string) string {
+	text := descriptionHTMLTagRe.ReplaceAllString(description, " ")
+	text = descriptionMdLinkRe.ReplaceAllString(text, "$1")
+	text = descriptionURLRe.ReplaceAllString(text, "")
+	text = descriptionMdSymbolsRe.ReplaceAllString(text, "")
+	text = strings.Join(strings.Fields(text), " ")
+
+	cleanTitle := strings.TrimSpace(descriptionMdSymbolsRe.ReplaceAllString(title, ""))
+	if cleanTitle != "" && len(text) >= len(cleanTitle) &&
+		strings.EqualFold(text[:len(cleanTitle)], cleanTitle) {
+		// Only when the whole title is there ("Frogs" shouldn't cut
+		// "Frogspawn" short).
+		rest := text[len(cleanTitle):]
+		if next, _ := utf8.DecodeRuneInString(rest); rest == "" || !unicode.IsLetter(next) && !unicode.IsDigit(next) {
+			text = descriptionLeadRe.ReplaceAllString(rest, "")
+		}
+	}
+
+	runes := []rune(text)
+	if len(runes) <= mapDescriptionMaxRunes {
+		return text
+	}
+	cut := string(runes[:mapDescriptionMaxRunes])
+	if space := strings.LastIndex(cut, " "); space > 0 {
+		cut = cut[:space]
+	}
+	return cut + "…"
+}
+
 // buildMapStoriesJSON returns the stories that have coordinates as a GeoJSON
 // FeatureCollection, ready to drop into the map page's script, and how many
 // stories it contains.
@@ -135,9 +186,10 @@ func buildMapStoriesJSON(stories []data.Story) (template.JS, int, error) {
 			Type:     "Feature",
 			Geometry: geometry,
 			Properties: mapStoryProperties{
-				Title: story.Finding,
-				URL:   story.URL,
-				Image: imageURL,
+				Title:       story.Finding,
+				Description: mapDescription(story.Experience, story.Finding),
+				URL:         story.URL,
+				Image:       imageURL,
 				// Same palette as the project tags. Based on the story's URL,
 				// so a story keeps its colour from one build to the next.
 				Color: data.TitleToHexColor(story.URL),
