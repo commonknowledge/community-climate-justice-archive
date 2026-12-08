@@ -16,10 +16,12 @@ import (
 //
 // A story's Location field can hold coordinates in one of these forms:
 //
-//   - "52.5094, -2.0844"            latitude, longitude (how NocoDB's map field saves a point)
-//   - "[-2.0844,52.5094]"           [longitude, latitude] (a point copied from /map-coordinates.html)
+//   - "52.5094, -2.0844"            latitude, longitude (a point copied from /coordinates.html,
+//                                   typed in by hand, or saved by NocoDB's map field)
+//   - "[-2.0844,52.5094]"           [longitude, latitude] (a point copied from an older
+//                                   version of /coordinates.html; still read)
 //   - "[[-2.08,52.50],[-2.07,52.51],...]"
-//     a list of [longitude, latitude] corners (an area copied from /map-coordinates.html)
+//     a list of [longitude, latitude] corners (an area copied from /coordinates.html)
 //
 // Anything else, such as a place name ("Saltwells Nature Reserve"), is left
 // off the map.
@@ -37,7 +39,8 @@ type mapGeometry struct {
 type mapStoryProperties struct {
 	Title string `json:"title"`
 	URL   string `json:"url"`
-	Thumb string `json:"thumb,omitempty"`
+	Image string `json:"image,omitempty"` // medium-size picture for the popup card
+	Color string `json:"color"`           // dot or outline colour, from the tag palette
 }
 
 type mapFeature struct {
@@ -123,13 +126,21 @@ func buildMapStoriesJSON(stories []data.Story) (template.JS, int, error) {
 		if !ok {
 			continue
 		}
+		image := story.GetStoryImage()
+		imageURL := image.MediumURL
+		if imageURL == "" {
+			imageURL = image.ThumbURL
+		}
 		collection.Features = append(collection.Features, mapFeature{
 			Type:     "Feature",
 			Geometry: geometry,
 			Properties: mapStoryProperties{
 				Title: story.Finding,
 				URL:   story.URL,
-				Thumb: story.GetStoryImage().ThumbURL,
+				Image: imageURL,
+				// Same palette as the project tags. Based on the story's URL,
+				// so a story keeps its colour from one build to the next.
+				Color: data.TitleToHexColor(story.URL),
 			},
 		})
 	}

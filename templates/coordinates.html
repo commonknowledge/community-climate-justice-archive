@@ -1,11 +1,12 @@
 {{/*
-    Map Coordinates Page Template (/map-coordinates.html)
+    Coordinates Page Template (/coordinates.html)
 
     Shows a Mapbox map of Dudley Borough. Visitors can mark either a single
     point or an area on the map (using the Mapbox GL Draw plugin) and copy
-    its coordinates as one line of JSON:
-      - a point: [lng,lat]
-      - an area: [[lng,lat],[lng,lat],...]
+    its coordinates as one line of text:
+      - a point: lat, lng (the same form as NocoDB's map field and as
+        coordinates typed in by hand, e.g. "52.518453, -2.079952")
+      - an area: [[lng,lat],[lng,lat],...] (JSON)
 
     Layout: instructions and the coordinates box on the left, the map on the
     right. The drawing tools (point, area, delete) sit at the bottom of the
@@ -353,15 +354,16 @@
                 return Math.round(n * 1e6) / 1e6;
             }
 
-            // One line of JSON. Parse it with JSON.parse() in JavaScript or
-            // json.Unmarshal in Go.
-            //   Point: [lng,lat]
-            //   Area:  [[lng,lat],[lng,lat],...] for the outer edge. The last
-            //          point repeats the first to close the shape.
+            // One line of text, as the stories map reads it
+            // (see internal/generate/map.go).
+            //   Point: "lat, lng" (latitude first), the same as coordinates
+            //          typed into a story's Location by hand.
+            //   Area:  [[lng,lat],[lng,lat],...] (JSON) for the outer edge.
+            //          The last point repeats the first to close the shape.
             function coordinatesOf(feature) {
                 if (feature.geometry.type === 'Point') {
                     const [lng, lat] = feature.geometry.coordinates;
-                    return JSON.stringify([round(lng), round(lat)]);
+                    return round(lat) + ', ' + round(lng);
                 }
                 const points = feature.geometry.coordinates[0]
                     .map(([lng, lat]) => [round(lng), round(lat)]);

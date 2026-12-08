@@ -278,7 +278,7 @@ func WriteMapPage() error {
 }
 
 // WriteMapCoordinatesPage generates the page where visitors mark a point or
-// area and copy its coordinates, and writes it to out/map-coordinates.html.
+// area and copy its coordinates, and writes it to out/coordinates.html.
 func WriteMapCoordinatesPage() error {
 	log.Println("Starting map coordinates page generation")
 	allStories := getAllStories()
@@ -297,7 +297,7 @@ func WriteMapCoordinatesPage() error {
 		MapboxToken:    mapboxToken("map coordinates page"),
 	}
 
-	return writeSimplePage("out/map-coordinates.html", "map-coordinates.html", page)
+	return writeSimplePage("out/coordinates.html", "coordinates.html", page)
 }
 
 // writeSimplePage renders one template to one output file.

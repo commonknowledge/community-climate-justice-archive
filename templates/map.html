@@ -3,18 +3,20 @@
 
     Shows a Mapbox map of Dudley Borough with every story that has
     coordinates in its Location field:
-      - a point is a black dot; dots close together are grouped into a
-        numbered circle that zooms in when clicked
-      - an area is a shaded shape with a black outline
-    Clicking a dot or area opens a popup listing the stories there, with
-    links to their pages. Stories at the same spot are listed together.
+      - a point is a coloured dot with a white ring; dots close together
+        are grouped into a numbered circle that zooms in when clicked
+      - an area is a dashed outline (rounded corners and dashes) with a
+        see-through white fill
+    Each story has its own colour from the tag palette.
+    Clicking a dot or area opens a popup with a card for each story there
+    (picture, text and a link to its page). Stories at the same spot are listed together.
 
     The stories come from MapStoriesJSON, a GeoJSON FeatureCollection built
     while the site is generated (see internal/generate/map.go, which also
     lists the Location formats it understands). Stories whose Location is a
     place name, or empty, aren't on the map.
 
-    Coordinates for new stories can be made with /map-coordinates.html.
+    Coordinates for new stories can be made with /coordinates.html.
 
     The Mapbox library is loaded by the visitor's browser from Mapbox's CDN.
     If it can't be loaded (no internet, CDN blocked) or no token is
@@ -39,22 +41,9 @@
     {{template "header" .}}
 
     <main class="container">
-        <div class="map-page">
-            <!-- Left column: introduction -->
-            <aside class="map-page__sidebar">
-                <h1 class="map-page__title">Stories on the map</h1>
+        <div class="map-page map-page--full">
+            <h1 class="map-page__title map-page__title--hidden">Stories on the map</h1>
 
-                <div class="map-page__intro body-sans-sm">
-                    <p>
-                        {{if eq .MapStoriesCount 1}}One story from the Dudley Time Portal has a place on the map.{{else}}{{.MapStoriesCount}} stories from the Dudley Time Portal have a place on the map.{{end}}
-                        Dots mark a single spot and shaded shapes mark an area.
-                    </p>
-                    <p>Click a numbered circle to zoom in, and click a dot or an area to see its stories.</p>
-                    <p>Know where a story happened? <a href="/map-coordinates.html">Mark the place and copy its coordinates</a>.</p>
-                </div>
-            </aside>
-
-            <!-- Right column: the map -->
             <div class="map-page__map-column">
                 <div id="map" class="map-page__map" data-mapbox-token="{{.MapboxToken}}"></div>
 
@@ -71,7 +60,8 @@
     <script>
         /*
          * Stories with coordinates, as GeoJSON. Each feature's properties
-         * hold the story's title, url and thumbnail (thumb, may be missing).
+         * hold the story's title, url, colour and picture (image, may be
+         * missing).
          */
         const MAP_STORIES = {{.MapStoriesJSON}};
 
@@ -117,6 +107,8 @@
                 map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
 
                 map.on('load', () => showStories(map, points, areas));
+                // Report style mistakes (e.g. a layer Mapbox refuses to draw)
+                map.on('error', (event) => console.error('Map error:', event.error));
             } catch (err) {
                 console.error('Failed to initialise map:', err);
                 showFallback();
@@ -148,46 +140,96 @@
         function showStories(map, points, areas) {
             const black = '#000000';
             const white = '#ffffff';
-            const yellow = '#ffff99'; // --highlight-yellow
+            const fallbackColor = '#999999'; // only if a story has no colour
+
+            // Each story has its own colour (see internal/generate/map.go).
+            // A numbered circle takes the colour of one of the stories in
+            // it. Mapbox can only combine numbers when it groups dots, so
+            // each dot carries a number (colorIndex) pointing into this list.
+            // Areas use the same list, so they're coloured the same way.
+            const palette = [...new Set(
+                points.concat(areas).map(f => f.properties.color || fallbackColor)
+            )];
+            if (!palette.length) palette.push(fallbackColor);
+            const withColorIndex = f => ({
+                ...f,
+                properties: {
+                    ...f.properties,
+                    colorIndex: palette.indexOf(f.properties.color || fallbackColor)
+                }
+            });
+            const colouredPoints = points.map(withColorIndex);
+            const colouredAreas = areas.map(withColorIndex);
+            // 'at' gives back a string, so 'to-color' is needed: Mapbox
+            // won't draw a layer whose colour isn't a colour.
+            const paletteColor = ['to-color',
+                ['at', ['to-number', ['get', 'colorIndex']], ['literal', palette]]];
 
             map.addSource('story-areas', {
                 type: 'geojson',
-                data: { type: 'FeatureCollection', features: areas }
+                data: { type: 'FeatureCollection', features: colouredAreas.map(roundedArea) }
             });
             map.addSource('story-points', {
                 type: 'geojson',
-                data: { type: 'FeatureCollection', features: points },
+                data: { type: 'FeatureCollection', features: colouredPoints },
                 cluster: true,
                 clusterRadius: 40,
-                clusterMaxZoom: 17
+                clusterMaxZoom: 17,
+                clusterProperties: { colorIndex: ['min', ['get', 'colorIndex']] }
             });
 
-            // Areas: yellow fill with a black outline
+            // Areas: a see-through white fill and a dashed outline in the
+            // story's colour with rounded dashes. A click anywhere inside the
+            // area opens its stories.
             map.addLayer({
                 id: 'story-areas-fill',
                 type: 'fill',
                 source: 'story-areas',
-                paint: { 'fill-color': yellow, 'fill-opacity': 0.45 }
+                paint: { 'fill-color': white, 'fill-opacity': 0.4 }
             });
             map.addLayer({
                 id: 'story-areas-outline',
                 type: 'line',
                 source: 'story-areas',
                 layout: { 'line-cap': 'round', 'line-join': 'round' },
-                paint: { 'line-color': black, 'line-width': 2 }
+                paint: {
+                    'line-color': paletteColor,
+                    'line-width': 3,
+                    // Dash and gap lengths are in line widths. The round caps
+                    // add half a width to each end of a dash, so short dashes
+                    // with wide gaps come out as rounded strokes.
+                    'line-dasharray': [1.5, 2]
+                }
             });
 
-            // Clusters: white circle with a black ring, bigger for more stories
+            // A soft shadow under every dot and numbered circle
+            map.addLayer({
+                id: 'story-points-shadow',
+                type: 'circle',
+                source: 'story-points',
+                paint: {
+                    'circle-radius': ['case', ['has', 'point_count'],
+                        ['step', ['get', 'point_count'], 20, 10, 24, 50, 30],
+                        12],
+                    'circle-color': black,
+                    'circle-opacity': 0.25,
+                    'circle-blur': 0.6,
+                    'circle-translate': [2, 3]
+                }
+            });
+
+            // Clusters: a big coloured circle with a white ring and the
+            // number of stories in it, bigger for more stories
             map.addLayer({
                 id: 'story-clusters',
                 type: 'circle',
                 source: 'story-points',
                 filter: ['has', 'point_count'],
                 paint: {
-                    'circle-color': white,
-                    'circle-stroke-color': black,
-                    'circle-stroke-width': 2,
-                    'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24]
+                    'circle-color': paletteColor,
+                    'circle-stroke-color': white,
+                    'circle-stroke-width': 3,
+                    'circle-radius': ['step', ['get', 'point_count'], 18, 10, 22, 50, 28]
                 }
             });
             map.addLayer({
@@ -197,21 +239,21 @@
                 filter: ['has', 'point_count'],
                 layout: {
                     'text-field': ['get', 'point_count_abbreviated'],
-                    'text-size': 13,
+                    'text-size': 18,
                     'text-allow-overlap': true
                 },
-                paint: { 'text-color': black }
+                paint: { 'text-color': white }
             });
 
-            // Single stories: black dot with a white ring
+            // Single stories: a coloured dot with a white ring
             map.addLayer({
                 id: 'story-points',
                 type: 'circle',
                 source: 'story-points',
                 filter: ['!', ['has', 'point_count']],
                 paint: {
-                    'circle-radius': 7,
-                    'circle-color': black,
+                    'circle-radius': 9,
+                    'circle-color': paletteColor,
                     'circle-stroke-width': 3,
                     'circle-stroke-color': white
                 }
@@ -220,8 +262,9 @@
             const clickableLayers = ['story-clusters', 'story-points', 'story-areas-fill'];
             const popup = new mapboxgl.Popup({
                 className: 'map-page__stories-popup',
-                maxWidth: '18rem',
-                offset: 10
+                closeButton: false, // clicking the map closes it
+                maxWidth: 'none',
+                offset: 12
             });
 
             // Everything under the pointer, with a few pixels to spare so
@@ -277,48 +320,72 @@
         }
 
         /*
-         * Popup content: a list of linked stories, each with its thumbnail.
-         * Built from DOM nodes (not HTML strings) so story titles are always
+         * An area with its corners rounded off, for drawing.
+         * Uses Chaikin's corner cutting: each round replaces every corner
+         * with two points a quarter of the way along its edges. A few rounds
+         * keep the straight edges straight and turn the corners into smooth
+         * curves. Only the drawn shape changes; the story's saved
+         * coordinates are untouched.
+         */
+        function roundedArea(feature) {
+            const rounds = 4;
+            // The last corner repeats the first; leave it off while cutting.
+            let corners = feature.geometry.coordinates[0].slice(0, -1);
+            for (let i = 0; i < rounds; i++) {
+                const cut = [];
+                corners.forEach((a, index) => {
+                    const b = corners[(index + 1) % corners.length];
+                    cut.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+                    cut.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+                });
+                corners = cut;
+            }
+            corners.push(corners[0]);
+            return {
+                ...feature,
+                geometry: { type: 'Polygon', coordinates: [corners] }
+            };
+        }
+
+        /*
+         * Popup content: one card per story, each with its picture, text
+         * (cut to a few lines) and a "View story" link. Several stories at
+         * the same spot are stacked and the popup scrolls.
+         * Built from DOM nodes (not HTML strings) so story text is always
          * shown as plain text.
          */
         function storiesList(stories) {
-            const wrapper = document.createElement('div');
-
-            if (stories.length > 1) {
-                const heading = document.createElement('p');
-                heading.className = 'map-page__stories-heading body-sans-sm';
-                heading.textContent = stories.length + ' stories here';
-                wrapper.appendChild(heading);
-            }
-
-            const list = document.createElement('ul');
+            const list = document.createElement('div');
             list.className = 'map-page__stories-list';
 
             stories.forEach(story => {
-                const item = document.createElement('li');
+                const card = document.createElement('article');
+                card.className = 'map-page__story-card';
+
+                if (story.image) {
+                    const img = document.createElement('img');
+                    img.src = story.image;
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.className = 'map-page__story-image';
+                    card.appendChild(img);
+                }
+
+                const text = document.createElement('p');
+                text.className = 'map-page__story-text';
+                text.textContent = story.title || 'Untitled story';
+                card.appendChild(text);
+
                 const link = document.createElement('a');
                 link.className = 'map-page__story-link';
                 link.href = story.url;
+                link.textContent = 'View story';
+                card.appendChild(link);
 
-                if (story.thumb) {
-                    const img = document.createElement('img');
-                    img.src = story.thumb;
-                    img.alt = '';
-                    img.loading = 'lazy';
-                    img.className = 'map-page__story-thumb';
-                    link.appendChild(img);
-                }
-
-                const title = document.createElement('span');
-                title.textContent = story.title || 'Untitled story';
-                link.appendChild(title);
-
-                item.appendChild(link);
-                list.appendChild(item);
+                list.appendChild(card);
             });
 
-            wrapper.appendChild(list);
-            return wrapper;
+            return list;
         }
     </script>
 </body>
