@@ -20,6 +20,7 @@
 package data
 
 import (
+	"html/template"
 	"path/filepath"
 	"strings"
 )
@@ -40,6 +41,9 @@ type Page struct {
 	ConnectedStories []Story
 	RandomStoryURL   string
 	StoriesJSON      string
+	MapboxToken      string      // Public Mapbox token for the map pages (may be empty)
+	MapStoriesJSON   template.JS // GeoJSON of stories with coordinates, for the map page
+	MapStoriesCount  int         // How many stories are on the map
 }
 
 type HomepageCollage struct {

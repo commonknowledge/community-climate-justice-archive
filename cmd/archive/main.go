@@ -128,6 +128,8 @@ func generateArchive(skipImages bool, skipImageCopy bool) error {
 		{name: "write wander page", run: generate.WriteWanderPage},
 		{name: "write archive page", run: generate.WriteArchivePage},
 		{name: "write about page", run: generate.WriteAboutPage},
+		{name: "write map page", run: generate.WriteMapPage},
+		{name: "write map coordinates page", run: generate.WriteMapCoordinatesPage},
 		{name: "write filter data", run: generate.WriteFilterData},
 		{name: "write types indexes", run: generate.WriteTypesIndexes},
 		{name: "write themes indexes", run: generate.WriteThemesIndexes},
